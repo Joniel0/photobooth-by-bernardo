@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://photobooth-by-bernardo.netlify.app/sitemap.xml
