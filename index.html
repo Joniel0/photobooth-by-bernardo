@@ -3,29 +3,25 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>PhotoBooth by Bernardo • Duo Booth</title>
+  <title>PhotoBooth by Bernardo • Solo, Duo & Trio Studio</title>
 
-  <!-- SEO Meta Tags for Bing & Google Search -->
-  <meta name="description" content="PhotoBooth by Bernardo — Free online 4-pose duo photobooth studio with real-time film filters, custom text stickers, 220+ emojis, and 24-hour shareable links." />
-  <meta name="keywords" content="Photobooth by Bernardo, PhotoBooth by Bernardo, Duo Booth, online photobooth, 4 pose photobooth, couple photobooth online" />
+  <meta name="description" content="PhotoBooth by Bernardo — Free online Solo, Duo, and Trio 4-pose photobooth studio with real-time film filters, custom text stickers, 220+ emojis, and 24-hour shareable links." />
+  <meta name="keywords" content="Photobooth by Bernardo, PhotoBooth by Bernardo, Solo Booth, Duo Booth, Trio Booth, online photobooth, 4 pose photobooth" />
   <meta name="author" content="Joniel Bernardo" />
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" content="#f4f1ea" />
   <link rel="canonical" href="https://photobooth-by-bernardo.netlify.app/" />
 
-  <!-- Open Graph / Messenger / Social Media Link Preview -->
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="PhotoBooth by Bernardo" />
-  <meta property="og:title" content="PhotoBooth by Bernardo • Online 4-Pose Duo Booth" />
-  <meta property="og:description" content="Take 4 poses together or send a 24-hour link to your partner! Customize with film filters, frames, text stickers, and emojis." />
+  <meta property="og:title" content="PhotoBooth by Bernardo • Solo, Duo & Trio Online Booth" />
+  <meta property="og:description" content="Take 4 poses solo, as a duo, or as a trio! Customize with film filters, frames, text stickers, emojis, and 24-hour shareable links." />
   <meta property="og:url" content="https://photobooth-by-bernardo.netlify.app/" />
 
-  <!-- Twitter / X Card -->
   <meta name="twitter:card" content="summary" />
-  <meta name="twitter:title" content="PhotoBooth by Bernardo • Online 4-Pose Duo Booth" />
-  <meta name="twitter:description" content="Take 4 poses together or send a 24-hour link to your partner! Free online photobooth studio." />
+  <meta name="twitter:title" content="PhotoBooth by Bernardo • Solo, Duo & Trio Online Booth" />
+  <meta name="twitter:description" content="Take 4 poses solo, as a duo, or as a trio! Free online photobooth studio." />
 
-  <!-- Inline Star Favicon -->
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23121214'/%3E%3Ctext x='50%25' y='54%25' dominant-baseline='middle' text-anchor='middle' font-size='36' fill='%23ffffff'%3E%E2%9C%A6%3C/text%3E%3C/svg%3E" />
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -57,13 +53,13 @@
       <div class="about-badge">STUDIO OVERVIEW</div>
       <h2>PhotoBooth by Bernardo</h2>
       <p class="about-lead">
-        An interactive 2-person collaborative photobooth studio built for couples, best friends, and duos—whether sitting side-by-side or miles apart.
+        An interactive Solo, Duo, and Trio photobooth studio built for individuals, couples, and friend groups—whether together in one place or miles apart.
       </p>
 
       <div class="about-features">
         <div class="about-item">
-          <strong>📸 Dual-Column 4-Pose Strip</strong>
-          <span>Take 4 poses on the left, then immediately capture the right side together or send a 24-hour expiring link.</span>
+          <strong>📸 Solo, Duo & Trio 4-Pose Strips</strong>
+          <span>Switch between a classic 1-column Solo strip, 2-column Duo strip, or 3-column Trio strip, and share a 24-hour link so friends can complete their columns.</span>
         </div>
         <div class="about-item">
           <strong>🎨 True Color & Film Presets</strong>
@@ -131,7 +127,7 @@
       <div class="expired-icon">⏳</div>
       <h2>This Link Has Expired</h2>
       <p>
-        More than <strong>24 hours</strong> have passed since this session was created. Start a fresh photobooth session to take new photos together.
+        More than <strong>24 hours</strong> have passed since this session was created. Start a fresh photobooth session to take new photos.
       </p>
       <button id="btn-expired-restart" class="btn btn-primary btn-full">
         Start New Session
@@ -170,95 +166,91 @@
   </div>
 
   <main class="app-layout">
-    <section class="panel-left">
-      <div class="brand">
-        <span class="star-icon">✦</span>
-        <span>DUO BOOTH</span>
-        <span class="version-pill">STUDIO</span>
+    <div class="left-stage">
+      <div class="mode-switcher" id="booth-mode-switcher" role="tablist" aria-label="Booth Mode">
+        <button type="button" class="mode-tab" data-mode="solo">SOLO</button>
+        <button type="button" class="mode-tab active" data-mode="duo">DUO</button>
+        <button type="button" class="mode-tab" data-mode="trio">TRIO</button>
       </div>
 
-      <h1 id="main-heading" class="hero-title">
-        4 POSES<br />
-        2 PEOPLE<br />
-        24H LINK
-      </h1>
-
-      <p id="sub-description" class="hero-subtitle">
-        Strike 4 poses on the left column, customize your strip, then take the right side together or send the 24-hour link.
-      </p>
-
-      <div id="expiry-banner" class="expiry-banner hidden">
-        <div class="expiry-dot"></div>
-        <span>Link expires in</span>
-        <strong id="countdown-timer">23h 59m 59s</strong>
-      </div>
-
-      <div class="action-group">
-        <button id="btn-start" class="btn btn-primary">
-          Start Photobooth
-        </button>
-        <button id="btn-take-right" class="btn btn-primary hidden">
-          Take Right Side Now
-        </button>
-        <button id="btn-retake" class="btn btn-secondary hidden">
-          Retake Left
-        </button>
-        <button id="btn-cancel" class="btn btn-danger hidden">
-          Cancel
-        </button>
-      </div>
-
-      <div id="share-box" class="share-box hidden">
-        <div class="share-header">
-          <label for="share-url">Or Send Link (Valid for 24h)</label>
-          <span class="live-tag">ACTIVE</span>
+      <section class="panel-left">
+        <div class="brand">
+          <span class="star-icon">✦</span>
+          <span id="brand-mode-title">DUO BOOTH</span>
+          <span class="version-pill">STUDIO</span>
         </div>
-        <div class="share-row">
-          <input type="text" id="share-url" readonly />
-          <button id="btn-copy" class="btn btn-primary">Copy</button>
-        </div>
-        <small id="copy-feedback" class="feedback-text"></small>
-      </div>
 
-      <div id="finish-box" class="finish-box hidden">
-        <button id="btn-download" class="btn btn-primary btn-full">
-          Download Photo Strip
-        </button>
-        <div class="finish-sub-actions">
-          <button id="btn-retake-right" class="btn btn-secondary">
-            Retake Right
+        <h1 id="main-heading" class="hero-title">
+          4 POSES<br />
+          2 PEOPLE<br />
+          24H LINK
+        </h1>
+
+        <p id="sub-description" class="hero-subtitle">
+          Strike 4 poses on the left column, customize your strip, then take the right side together or send the 24-hour link.
+        </p>
+
+        <div id="expiry-banner" class="expiry-banner hidden">
+          <div class="expiry-dot"></div>
+          <span>Link expires in</span>
+          <strong id="countdown-timer">23h 59m 59s</strong>
+        </div>
+
+        <div class="action-group">
+          <button id="btn-start" class="btn btn-primary">
+            Start Photobooth
           </button>
-          <button id="btn-new-session" class="btn btn-secondary">
-            New Session
+          <button id="btn-take-right" class="btn btn-primary hidden">
+            Take Right Side Now
+          </button>
+          <button id="btn-retake" class="btn btn-secondary hidden">
+            Retake Left
+          </button>
+          <button id="btn-cancel" class="btn btn-danger hidden">
+            Cancel
           </button>
         </div>
-      </div>
-    </section>
+
+        <div id="share-box" class="share-box hidden">
+          <div class="share-header">
+            <label for="share-url">Or Send Link (Valid for 24h)</label>
+            <span class="live-tag">ACTIVE</span>
+          </div>
+          <div class="share-row">
+            <input type="text" id="share-url" readonly />
+            <button id="btn-copy" class="btn btn-primary">Copy</button>
+          </div>
+          <small id="copy-feedback" class="feedback-text"></small>
+        </div>
+
+        <div id="finish-box" class="finish-box hidden">
+          <button id="btn-download" class="btn btn-primary btn-full">
+            Download Photo Strip
+          </button>
+          <div class="finish-sub-actions">
+            <button id="btn-retake-right" class="btn btn-secondary">
+              Retake Photos
+            </button>
+            <button id="btn-new-session" class="btn btn-secondary">
+              New Session
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
 
     <section class="panel-center">
-      <div id="printer-slot" class="printer-slot hidden">
+      <div id="printer-slot" class="printer-slot mode-duo hidden">
         <div class="printer-led"></div>
         <div class="printer-mouth"></div>
       </div>
 
       <div id="strip-wrapper" class="strip-wrapper">
-        <div id="photo-strip" class="photo-strip">
-          <div class="slot" data-side="left" data-index="0"></div>
-          <div class="slot" data-side="right" data-index="0"></div>
-
-          <div class="slot" data-side="left" data-index="1"></div>
-          <div class="slot" data-side="right" data-index="1"></div>
-
-          <div class="slot" data-side="left" data-index="2"></div>
-          <div class="slot" data-side="right" data-index="2"></div>
-
-          <div class="slot" data-side="left" data-index="3"></div>
-          <div class="slot" data-side="right" data-index="3"></div>
-
+        <div id="photo-strip" class="photo-strip mode-duo">
           <div id="sticker-layer" class="sticker-layer"></div>
 
           <div id="strip-footer" class="strip-footer">
-            <span id="strip-fixed-label">DUO BOOTH • DEC 02, 2026</span>
+            <span id="strip-fixed-label">DUO BOOTH • DEC 03, 2026</span>
           </div>
         </div>
       </div>

@@ -2,6 +2,36 @@ const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 const FEEDBACK_STORAGE_KEY = "photobooth_bernardo_feedbacks_v1";
 const FORMSPREE_ENDPOINT = "https://formspree.io/f/xyewrban";
 
+const BOOTH_MODES = {
+  solo: {
+    cols: 1,
+    brandTitle: "SOLO BOOTH",
+    footerPrefix: "SOLO BOOTH",
+    filePrefix: "SoloBooth",
+    heroTitle: "4 POSES<br/>1 PERSON<br/>SOLO STRIP",
+    subtitle:
+      "Strike 4 solo poses in a classic vertical strip, customize your frame and filters, then download your print.",
+  },
+  duo: {
+    cols: 2,
+    brandTitle: "DUO BOOTH",
+    footerPrefix: "DUO BOOTH",
+    filePrefix: "DuoBooth",
+    heroTitle: "4 POSES<br/>2 PEOPLE<br/>24H LINK",
+    subtitle:
+      "Strike 4 poses on the left column, customize your strip, then take the right side together or send the 24-hour link.",
+  },
+  trio: {
+    cols: 3,
+    brandTitle: "TRIO BOOTH",
+    footerPrefix: "TRIO BOOTH",
+    filePrefix: "TrioBooth",
+    heroTitle: "4 POSES<br/>3 PEOPLE<br/>24H LINK",
+    subtitle:
+      "Strike 4 poses on the left, then capture the middle and right columns together or send the 24-hour link to your trio.",
+  },
+};
+
 const EMOJI_LIBRARY = [
   { char: "❤️", cat: "love" },
   { char: "🩷", cat: "love" },
@@ -280,7 +310,12 @@ const FILTER_PRESETS = {
   },
 };
 
+let boothMode = "duo";
 let mode = "creator";
+let activeCol = 0;
+let lastCapturedCol = 0;
+let isSharedGuest = false;
+
 let stream = null;
 let isCapturing = false;
 let captureToken = 0;
@@ -299,10 +334,14 @@ let pageBg = "#f4f1ea";
 let activeStickerFont = "'Inter', sans-serif";
 let activeTextShape = null;
 let selectedSticker = null;
-let fixedFooterLabel = "DUO BOOTH • DEC 02, 2026";
+let formattedTodayDate = "DEC 03, 2026";
+let fixedFooterLabel = "DUO BOOTH • DEC 03, 2026";
 
-let leftPhotos = [null, null, null, null];
-let rightPhotos = [null, null, null, null];
+let photosByCol = [
+  [null, null, null, null],
+  [null, null, null, null],
+  [null, null, null, null],
+];
 let sessionCreatedAt = null;
 let countdownInterval = null;
 
@@ -323,6 +362,7 @@ const expiredScreen = document.getElementById("expired-screen");
 const btnExpiredRestart = document.getElementById("btn-expired-restart");
 const aboutModal = document.getElementById("about-modal");
 const feedbackModal = document.getElementById("feedback-modal");
+const brandModeTitle = document.getElementById("brand-mode-title");
 const mainHeading = document.getElementById("main-heading");
 const subDescription = document.getElementById("sub-description");
 const expiryBanner = document.getElementById("expiry-banner");
@@ -379,21 +419,129 @@ function decodePayload(base64) {
   return JSON.parse(json);
 }
 
+function getColumnLabel(col, totalCols) {
+  if (totalCols === 1) return "Photos";
+  if (totalCols === 2) return col === 0 ? "Left" : "Right";
+  if (col === 0) return "Left";
+  if (col === 1) return "Middle";
+  return "Right";
+}
+
+function getNextIncompleteColumn() {
+  const totalCols = BOOTH_MODES[boothMode].cols;
+  for (let c = 0; c < totalCols; c++) {
+    if (!photosByCol[c].every((p) => p !== null)) {
+      return c;
+    }
+  }
+  return -1;
+}
+
+function setModeTabsDisabled(disabled) {
+  document.querySelectorAll("#booth-mode-switcher .mode-tab").forEach((tab) => {
+    tab.disabled = disabled;
+  });
+}
+
+function buildStripGrid(targetMode) {
+  const cfg = BOOTH_MODES[targetMode] || BOOTH_MODES.duo;
+  const cols = cfg.cols;
+
+  if (cameraContainer.parentElement !== document.body) {
+    cameraContainer.classList.add("hidden");
+    document.body.appendChild(cameraContainer);
+  }
+
+  photoStrip.querySelectorAll(".slot, .pose1-heart-guide").forEach((el) => el.remove());
+
+  photoStrip.classList.remove("mode-solo", "mode-duo", "mode-trio");
+  photoStrip.classList.add(`mode-${targetMode}`);
+
+  printerSlot.classList.remove("mode-solo", "mode-duo", "mode-trio");
+  printerSlot.classList.add(`mode-${targetMode}`);
+
+  const fragment = document.createDocumentFragment();
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < cols; col++) {
+      const slot = document.createElement("div");
+      slot.className = "slot";
+      slot.dataset.col = String(col);
+      slot.dataset.row = String(row);
+      fragment.appendChild(slot);
+    }
+  }
+
+  photoStrip.insertBefore(fragment, stickerLayer);
+  setupDuoFrameLayout();
+}
+
+async function applyBoothMode(targetMode, skipPreview = false) {
+  if (isCapturing || !BOOTH_MODES[targetMode]) return;
+
+  boothMode = targetMode;
+  mode = "creator";
+  activeCol = 0;
+  lastCapturedCol = 0;
+  sessionCreatedAt = null;
+  if (countdownInterval) clearInterval(countdownInterval);
+
+  photosByCol = [
+    [null, null, null, null],
+    [null, null, null, null],
+    [null, null, null, null],
+  ];
+
+  document.querySelectorAll("#booth-mode-switcher .mode-tab").forEach((tab) => {
+    tab.classList.toggle("active", tab.dataset.mode === targetMode);
+  });
+
+  const cfg = BOOTH_MODES[targetMode];
+  brandModeTitle.textContent = cfg.brandTitle;
+  mainHeading.innerHTML = cfg.heroTitle;
+  subDescription.textContent = cfg.subtitle;
+  fixedFooterLabel = `${cfg.footerPrefix} • ${formattedTodayDate}`;
+  stripFixedLabel.textContent = fixedFooterLabel;
+
+  expiryBanner.classList.add("hidden");
+  shareBox.classList.add("hidden");
+  finishBox.classList.add("hidden");
+  printerSlot.classList.add("hidden");
+  photoStrip.classList.remove("printing-anim");
+
+  btnTakeRight.classList.add("hidden");
+  btnRetake.classList.add("hidden");
+  btnCancel.classList.add("hidden");
+  btnStart.classList.remove("hidden");
+  btnStart.disabled = false;
+  btnStart.textContent = "Start Photobooth";
+
+  buildStripGrid(targetMode);
+
+  if (!skipPreview) {
+    await startLivePreviewInSlot(0, 0);
+  }
+}
+
 window.addEventListener("DOMContentLoaded", async () => {
   const now = new Date();
-  const formattedDate = now.toLocaleDateString("en-US", {
+  formattedTodayDate = now.toLocaleDateString("en-US", {
     month: "short",
     day: "2-digit",
     year: "numeric",
   }).toUpperCase();
-  fixedFooterLabel = `DUO BOOTH • ${formattedDate}`;
-  stripFixedLabel.textContent = fixedFooterLabel;
 
   document.getElementById("emoji-count").textContent = EMOJI_LIBRARY.length;
   renderEmojiTray("all");
   renderFeedbackBoard();
   lockTextStepTwo();
-  setupDuoFrameLayout();
+
+  document.querySelectorAll("#booth-mode-switcher .mode-tab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      if (isSharedGuest || isCapturing) return;
+      if (tab.dataset.mode === boothMode && !sessionCreatedAt && mode === "creator") return;
+      applyBoothMode(tab.dataset.mode);
+    });
+  });
 
   const isExpired = await checkSharedSessionFromURL();
   setupCustomizationListeners();
@@ -401,8 +549,11 @@ window.addEventListener("DOMContentLoaded", async () => {
   setupFeedbackListeners();
 
   if (!isExpired) {
-    const initialSide = mode === "partner" ? "right" : "left";
-    await startLivePreviewInSlot(initialSide, 0);
+    if (!isSharedGuest) {
+      await applyBoothMode("duo", false);
+    } else if (activeCol >= 0) {
+      await startLivePreviewInSlot(activeCol, 0);
+    }
   }
 });
 
@@ -459,9 +610,25 @@ async function checkSharedSessionFromURL() {
       return true;
     }
 
-    mode = "partner";
+    isSharedGuest = true;
+    const sharedMode = BOOTH_MODES[data.boothMode] ? data.boothMode : "duo";
+    await applyBoothMode(sharedMode, true);
+    setModeTabsDisabled(true);
+
     sessionCreatedAt = data.createdAt;
-    leftPhotos = data.photos || [null, null, null, null];
+    if (Array.isArray(data.columns)) {
+      photosByCol = [
+        data.columns[0] || [null, null, null, null],
+        data.columns[1] || [null, null, null, null],
+        data.columns[2] || [null, null, null, null],
+      ];
+    } else {
+      photosByCol = [
+        data.photos || [null, null, null, null],
+        [null, null, null, null],
+        [null, null, null, null],
+      ];
+    }
 
     if (data.isCheckered) {
       setStripBackground("checkered");
@@ -492,14 +659,46 @@ async function checkSharedSessionFromURL() {
       deselectAllStickers();
     }
 
-    leftPhotos.forEach((src, idx) => {
-      if (src) renderPhotoInSlot("left", idx, src);
-    });
+    const totalCols = BOOTH_MODES[boothMode].cols;
+    for (let c = 0; c < totalCols; c++) {
+      photosByCol[c].forEach((src, r) => {
+        if (src) renderPhotoInSlot(c, r, src);
+      });
+    }
 
-    mainHeading.innerHTML = "YOUR HALF<br/>IS WAITING";
-    subDescription.textContent =
-      "Your partner's 4 poses are ready on the left! Strike your 4 poses on the right before the link expires.";
-    btnStart.textContent = "Take Right Poses";
+    const nextCol = getNextIncompleteColumn();
+    if (nextCol === -1) {
+      mode = "completed";
+      activeCol = -1;
+      mainHeading.innerHTML = "OUR STRIP<br/>IS READY!";
+      subDescription.textContent =
+        "All poses are complete! Customize the frame, text stickers, or emojis before downloading.";
+      btnStart.classList.add("hidden");
+      finishBox.classList.remove("hidden");
+      btnRetakeRight.classList.add("hidden");
+      return false;
+    }
+
+    mode = "partner";
+    activeCol = nextCol;
+    const colLabel = getColumnLabel(nextCol, totalCols);
+
+    if (boothMode === "trio" && nextCol === 1) {
+      mainHeading.innerHTML = "1 OF 3<br/>IS READY";
+      subDescription.textContent =
+        "The left column is ready! Strike your 4 poses in the middle column, then pass the link or take the right side.";
+      btnStart.textContent = "Take Middle Poses";
+    } else if (boothMode === "trio" && nextCol === 2) {
+      mainHeading.innerHTML = "2 OF 3<br/>ARE READY";
+      subDescription.textContent =
+        "Two columns are done! Strike your 4 poses on the right column to complete the trio strip.";
+      btnStart.textContent = "Take Right Poses";
+    } else {
+      mainHeading.innerHTML = "YOUR HALF<br/>IS WAITING";
+      subDescription.textContent =
+        "Your partner's 4 poses are ready on the left! Strike your 4 poses on the right before the link expires.";
+      btnStart.textContent = `Take ${colLabel} Poses`;
+    }
 
     startExpiryCountdown(sessionCreatedAt);
     return false;
@@ -528,8 +727,8 @@ function clearActiveSlotHighlights() {
   document.querySelectorAll(".slot").forEach((s) => s.classList.remove("active-slot"));
 }
 
-async function startLivePreviewInSlot(side, index) {
-  const slot = getSlot(side, index);
+async function startLivePreviewInSlot(col, row) {
+  const slot = getSlot(col, row);
   if (!slot) return;
 
   clearActiveSlotHighlights();
@@ -540,7 +739,7 @@ async function startLivePreviewInSlot(side, index) {
     slot.innerHTML = `<button class="camera-prompt-btn" id="btn-enable-cam">Enable Camera</button>`;
     const promptBtn = document.getElementById("btn-enable-cam");
     if (promptBtn) {
-      promptBtn.addEventListener("click", () => startLivePreviewInSlot(side, index));
+      promptBtn.addEventListener("click", () => startLivePreviewInSlot(col, row));
     }
     return;
   }
@@ -579,14 +778,16 @@ function startExpiryCountdown(createdAt) {
 
 btnStart.addEventListener("click", async () => {
   if (isCapturing) return;
-  const targetSide = mode === "partner" ? "right" : "left";
-  await startSequence(targetSide);
+  await startSequence(activeCol);
 });
 
 btnTakeRight.addEventListener("click", async () => {
   if (isCapturing) return;
-  mode = "partner";
-  await startSequence("right");
+  const nextCol = getNextIncompleteColumn();
+  if (nextCol !== -1) {
+    activeCol = nextCol;
+    await startSequence(activeCol);
+  }
 });
 
 btnCancel.addEventListener("click", async () => {
@@ -594,101 +795,84 @@ btnCancel.addEventListener("click", async () => {
     captureToken++;
     isCapturing = false;
     timerOverlay.classList.add("hidden");
+    setModeTabsDisabled(isSharedGuest);
 
-    const activeSide = mode === "partner" ? "right" : "left";
-    for (let i = 0; i < 4; i++) {
-      const slot = getSlot(activeSide, i);
-      slot.innerHTML = "";
-      if (activeSide === "left") leftPhotos[i] = null;
-      else rightPhotos[i] = null;
+    const colBeingShot = activeCol;
+    for (let r = 0; r < 4; r++) {
+      const slot = getSlot(colBeingShot, r);
+      if (slot) slot.innerHTML = "";
+      photosByCol[colBeingShot][r] = null;
     }
 
-    if (activeSide === "left") {
+    const totalCols = BOOTH_MODES[boothMode].cols;
+    if (colBeingShot === 0) {
       btnCancel.classList.add("hidden");
       btnStart.classList.remove("hidden");
       btnStart.disabled = false;
       btnStart.textContent = "Start Photobooth";
-    } else if (leftPhotos.every((p) => p !== null)) {
-      btnTakeRight.classList.remove("hidden");
-      btnRetake.classList.remove("hidden");
-      btnCancel.classList.remove("hidden");
-    } else {
+    } else if (isSharedGuest) {
       btnCancel.classList.add("hidden");
       btnStart.classList.remove("hidden");
       btnStart.disabled = false;
+      btnStart.textContent = `Take ${getColumnLabel(colBeingShot, totalCols)} Poses`;
+    } else {
+      const nextLabel = getColumnLabel(colBeingShot, totalCols);
+      const prevLabel = getColumnLabel(colBeingShot - 1, totalCols);
+      btnTakeRight.textContent = `Take ${nextLabel} Now`;
+      btnTakeRight.classList.remove("hidden");
+      btnRetake.textContent = `Retake ${prevLabel}`;
+      btnRetake.classList.remove("hidden");
+      btnCancel.classList.remove("hidden");
     }
 
-    await startLivePreviewInSlot(activeSide, 0);
+    await startLivePreviewInSlot(colBeingShot, 0);
     return;
   }
 
-  if (window.location.hash.startsWith("#session=") || window.location.hash.startsWith("#s=")) {
+  if (isSharedGuest || window.location.hash.startsWith("#session=") || window.location.hash.startsWith("#s=")) {
     resetToFreshSession();
     return;
   }
 
-  mode = "creator";
-  sessionCreatedAt = null;
-  if (countdownInterval) clearInterval(countdownInterval);
-  expiryBanner.classList.add("hidden");
-  shareBox.classList.add("hidden");
-  finishBox.classList.add("hidden");
-  printerSlot.classList.add("hidden");
-  photoStrip.classList.remove("printing-anim");
-
-  for (let i = 0; i < 4; i++) {
-    leftPhotos[i] = null;
-    rightPhotos[i] = null;
-    getSlot("left", i).innerHTML = "";
-    getSlot("right", i).innerHTML = "";
-  }
-
-  mainHeading.innerHTML = "4 POSES<br/>2 PEOPLE<br/>24H LINK";
-  subDescription.textContent =
-    "Strike 4 poses on the left column, customize your strip, then take the right side together or send the 24-hour link.";
-
-  btnTakeRight.classList.add("hidden");
-  btnRetake.classList.add("hidden");
-  btnCancel.classList.add("hidden");
-  btnStart.classList.remove("hidden");
-  btnStart.disabled = false;
-  btnStart.textContent = "Start Photobooth";
-
-  await startLivePreviewInSlot("left", 0);
+  setModeTabsDisabled(false);
+  await applyBoothMode(boothMode, false);
 });
 
 btnRetake.addEventListener("click", async () => {
   if (isCapturing) return;
-  mode = "creator";
+  const colToRetake = lastCapturedCol;
   shareBox.classList.add("hidden");
   finishBox.classList.add("hidden");
   printerSlot.classList.add("hidden");
   photoStrip.classList.remove("printing-anim");
 
-  for (let i = 0; i < 4; i++) {
-    getSlot("left", i).innerHTML = "";
-    leftPhotos[i] = null;
+  for (let r = 0; r < 4; r++) {
+    const slot = getSlot(colToRetake, r);
+    if (slot) slot.innerHTML = "";
+    photosByCol[colToRetake][r] = null;
   }
 
-  await startSequence("left");
+  await startSequence(colToRetake);
 });
 
 btnRetakeRight.addEventListener("click", async () => {
   if (isCapturing) return;
-  mode = "partner";
+  const totalCols = BOOTH_MODES[boothMode].cols;
+  const colToRetake = totalCols - 1;
   finishBox.classList.add("hidden");
   printerSlot.classList.add("hidden");
   photoStrip.classList.remove("printing-anim");
 
-  for (let i = 0; i < 4; i++) {
-    getSlot("right", i).innerHTML = "";
-    rightPhotos[i] = null;
+  for (let r = 0; r < 4; r++) {
+    const slot = getSlot(colToRetake, r);
+    if (slot) slot.innerHTML = "";
+    photosByCol[colToRetake][r] = null;
   }
 
-  await startSequence("right");
+  await startSequence(colToRetake);
 });
 
-async function startSequence(targetSide) {
+async function startSequence(targetCol) {
   const ready = await ensureCameraStream();
   if (!ready) {
     alert("Please allow camera access in your browser to use the photobooth.");
@@ -698,6 +882,8 @@ async function startSequence(targetSide) {
   captureToken++;
   const myToken = captureToken;
   isCapturing = true;
+  activeCol = targetCol;
+  setModeTabsDisabled(true);
 
   btnStart.classList.add("hidden");
   btnTakeRight.classList.add("hidden");
@@ -706,10 +892,10 @@ async function startSequence(targetSide) {
 
   scrollStripIntoMobileView();
 
-  for (let i = 0; i < 4; i++) {
+  for (let r = 0; r < 4; r++) {
     if (captureToken !== myToken) return;
 
-    const slot = getSlot(targetSide, i);
+    const slot = getSlot(targetCol, r);
     clearActiveSlotHighlights();
     slot.classList.add("active-slot");
     slot.innerHTML = "";
@@ -732,40 +918,71 @@ async function startSequence(targetSide) {
     cameraContainer.classList.add("hidden");
     document.body.appendChild(cameraContainer);
 
-    if (targetSide === "left") {
-      leftPhotos[i] = dataUrl;
-    } else {
-      rightPhotos[i] = dataUrl;
-    }
-
-    renderPhotoInSlot(targetSide, i, dataUrl);
+    photosByCol[targetCol][r] = dataUrl;
+    renderPhotoInSlot(targetCol, r, dataUrl);
   }
 
   if (captureToken !== myToken) return;
 
   clearActiveSlotHighlights();
   isCapturing = false;
+  lastCapturedCol = targetCol;
+  setModeTabsDisabled(isSharedGuest);
 
-  if (targetSide === "left") {
+  const totalCols = BOOTH_MODES[boothMode].cols;
+  const nextCol = getNextIncompleteColumn();
+
+  if (nextCol !== -1) {
+    activeCol = nextCol;
     if (!sessionCreatedAt) sessionCreatedAt = Date.now();
-    mainHeading.innerHTML = "YOUR HALF<br/>IS READY";
-    subDescription.textContent =
-      "Sitting together? Click Take Right Side Now. Apart? Copy and send the 24-hour link below.";
+
+    const nextLabel = getColumnLabel(nextCol, totalCols);
+    const currentLabel = getColumnLabel(targetCol, totalCols);
+
+    if (boothMode === "trio" && nextCol === 1) {
+      mainHeading.innerHTML = "1 OF 3<br/>IS READY";
+      subDescription.textContent =
+        "Sitting together? Click Take Middle Now. Apart? Copy and send the 24-hour link below to your trio.";
+    } else if (boothMode === "trio" && nextCol === 2) {
+      mainHeading.innerHTML = "2 OF 3<br/>ARE READY";
+      subDescription.textContent =
+        "One column left! Click Take Right Now if together, or send the updated 24-hour link to your 3rd friend.";
+    } else {
+      mainHeading.innerHTML = "YOUR HALF<br/>IS READY";
+      subDescription.textContent =
+        "Sitting together? Click Take Right Side Now. Apart? Copy and send the 24-hour link below.";
+    }
+
+    btnTakeRight.textContent = totalCols === 2 ? "Take Right Side Now" : `Take ${nextLabel} Now`;
     btnTakeRight.classList.remove("hidden");
+    btnRetake.textContent = `Retake ${currentLabel}`;
     btnRetake.classList.remove("hidden");
     btnCancel.classList.remove("hidden");
+
     startExpiryCountdown(sessionCreatedAt);
     generateShareableLink();
-    await startLivePreviewInSlot("right", 0);
+    await startLivePreviewInSlot(nextCol, 0);
   } else {
     stopCamera();
     mode = "completed";
-    mainHeading.innerHTML = "OUR STRIP<br/>IS READY!";
-    subDescription.textContent =
-      "Customize the frame, text stickers, or emojis before downloading your finished photo strip.";
+    activeCol = -1;
+
+    if (boothMode === "solo") {
+      mainHeading.innerHTML = "YOUR STRIP<br/>IS READY!";
+      subDescription.textContent =
+        "Customize the frame, text stickers, or emojis before downloading your solo photo strip.";
+      btnRetakeRight.textContent = "Retake Photos";
+    } else {
+      mainHeading.innerHTML = "OUR STRIP<br/>IS READY!";
+      subDescription.textContent =
+        "Customize the frame, text stickers, or emojis before downloading your finished photo strip.";
+      btnRetakeRight.textContent = "Retake Right";
+    }
+
     btnTakeRight.classList.add("hidden");
     btnRetake.classList.add("hidden");
     btnCancel.classList.add("hidden");
+    shareBox.classList.add("hidden");
     finishBox.classList.remove("hidden");
 
     printerSlot.classList.remove("hidden");
@@ -946,13 +1163,15 @@ function captureVideoFrame() {
   return canvas.toDataURL("image/jpeg", 0.74);
 }
 
-function getSlot(side, index) {
-  return document.querySelector(`.slot[data-side="${side}"][data-index="${index}"]`);
+function getSlot(col, row) {
+  return document.querySelector(`.slot[data-col="${col}"][data-row="${row}"]`);
 }
 
-function renderPhotoInSlot(side, index, src) {
-  const slot = getSlot(side, index);
-  slot.innerHTML = `<img src="${src}" alt="Pose ${index + 1}" />`;
+function renderPhotoInSlot(col, row, src) {
+  const slot = getSlot(col, row);
+  if (slot) {
+    slot.innerHTML = `<img src="${src}" alt="Pose ${row + 1}" />`;
+  }
 }
 
 function stopCamera() {
@@ -1010,13 +1229,16 @@ function buildSharePayload() {
     })
     .filter(Boolean);
 
+  const totalCols = BOOTH_MODES[boothMode].cols;
   return {
-    v: 7,
+    v: 8,
+    boothMode,
     createdAt: sessionCreatedAt || Date.now(),
     stripBg,
     isCheckered,
     pageBg,
-    photos: leftPhotos,
+    columns: photosByCol.slice(0, totalCols),
+    photos: photosByCol[0],
     stickers,
   };
 }
@@ -1064,7 +1286,14 @@ function shrinkPhoto(dataUrl, width = 200, quality = 0.5) {
 }
 
 async function buildLongFallbackLink(payload) {
-  const small = { ...payload, photos: await Promise.all(payload.photos.map((p) => shrinkPhoto(p))) };
+  const shrunkColumns = await Promise.all(
+    (payload.columns || [payload.photos]).map((col) => Promise.all(col.map((p) => shrinkPhoto(p))))
+  );
+  const small = {
+    ...payload,
+    columns: shrunkColumns,
+    photos: shrunkColumns[0],
+  };
   const baseUrl = window.location.href.split("#")[0];
   return `${baseUrl}#session=${encodeURIComponent(encodePayload(small))}`;
 }
@@ -1123,7 +1352,8 @@ function renderEmojiTray(category) {
     btn.className = "emoji-btn";
     btn.textContent = item.char;
     btn.addEventListener("click", () => {
-      addEmojiToStrip(item.char, 115 + Math.random() * 60, 180 + Math.random() * 110);
+      const centerX = Math.max(24, photoStrip.clientWidth / 2 - 20 + (Math.random() * 40 - 20));
+      addEmojiToStrip(item.char, centerX, 180 + Math.random() * 110);
       if (sessionCreatedAt) generateShareableLink();
     });
     tray.appendChild(btn);
@@ -1293,7 +1523,8 @@ function setupCustomizationListeners() {
     const text = textStickerInput.value.trim();
     if (!text) return;
 
-    addTextStickerToStrip(text, 85, 220, activeStickerFont, activeTextShape, 1, 0);
+    const startX = Math.max(20, Math.round(photoStrip.clientWidth / 2 - 55));
+    addTextStickerToStrip(text, startX, 220, activeStickerFont, activeTextShape, 1, 0);
     textStickerInput.value = "";
     lockTextStepTwo();
     if (sessionCreatedAt) generateShareableLink();
@@ -2091,38 +2322,48 @@ async function downloadFinalPhotoStrip() {
   const dd = String(now.getDate()).padStart(2, "0");
   const mm = String(now.getMonth() + 1).padStart(2, "0");
   const yyyy = now.getFullYear();
+  const filePrefix = (BOOTH_MODES[boothMode] && BOOTH_MODES[boothMode].filePrefix) || "DuoBooth";
 
   const link = document.createElement("a");
-  link.download = `DuoBooth - ${dd}${mm}${yyyy}.png`;
+  link.download = `${filePrefix} - ${dd}${mm}${yyyy}.png`;
   link.href = canvas.toDataURL("image/png");
   link.click();
 }
 
 function setupDuoFrameLayout() {
-  const slots = document.querySelectorAll(".slot");
-  if (slots.length < 2) return;
+  if (boothMode !== "duo") return;
 
-  const grid = slots[0].parentElement;
-  grid.style.position = "relative";
-  grid.style.columnGap = "2px";
+  const firstLeftSlot = getSlot(0, 0);
+  const firstRightSlot = getSlot(1, 0);
+  if (!firstLeftSlot || !firstRightSlot) return;
 
-  let heartGuide = grid.querySelector(".pose1-heart-guide");
+  photoStrip.style.position = "relative";
+
+  let heartGuide = photoStrip.querySelector(".pose1-heart-guide");
   if (!heartGuide) {
     heartGuide = document.createElement("div");
     heartGuide.className = "pose1-heart-guide";
     heartGuide.innerHTML = `<svg viewBox="0 0 64 58" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M32 53.5C32 53.5 6 37.2 6 18.5C6 10.5 12.2 4.5 19.8 4.5C24.8 4.5 29.3 7.1 32 11.1C34.7 7.1 39.2 4.5 44.2 4.5C51.8 4.5 58 10.5 58 18.5C58 37.2 32 53.5 32 53.5Z" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4.5 4.5"/></svg>`;
-    grid.appendChild(heartGuide);
+    photoStrip.appendChild(heartGuide);
   }
 
   const updateHeartPositionAndVisibility = () => {
-    const topCenter = slots[0].offsetTop + slots[0].offsetHeight / 2;
+    if (boothMode !== "duo") {
+      heartGuide.classList.add("hidden");
+      return;
+    }
+
+    const topCenter = firstLeftSlot.offsetTop + firstLeftSlot.offsetHeight / 2;
     heartGuide.style.top = `${topCenter}px`;
 
-    const leftFirstDone = Boolean(slots[0].querySelector("img"));
-    const rightFirstDone = Boolean(slots[1].querySelector("img"));
-    const isCapturingOtherRow = Array.from(slots)
-      .slice(2)
-      .some((s) => s.querySelector("video") || s.classList.contains("active-slot"));
+    const leftFirstDone = Boolean(firstLeftSlot.querySelector("img"));
+    const rightFirstDone = Boolean(firstRightSlot.querySelector("img"));
+    const otherSlots = Array.from(photoStrip.querySelectorAll(".slot")).filter(
+      (s) => s.dataset.row !== "0"
+    );
+    const isCapturingOtherRow = otherSlots.some(
+      (s) => s.querySelector("video") || s.classList.contains("active-slot")
+    );
 
     if ((leftFirstDone && rightFirstDone) || isCapturingOtherRow) {
       heartGuide.classList.add("hidden");
@@ -2138,7 +2379,7 @@ function setupDuoFrameLayout() {
     if (mutations.every((m) => heartGuide.contains(m.target))) return;
     updateHeartPositionAndVisibility();
   });
-  observer.observe(grid, { childList: true, subtree: true });
+  observer.observe(photoStrip, { childList: true, subtree: true });
 }
 
 function startBoxShotLoader(slotEl, durationMs = 2700) {
