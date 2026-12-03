@@ -421,6 +421,84 @@ const cropCanvas = document.getElementById("crop-canvas");
 const cropZoomSlider = document.getElementById("crop-zoom");
 const cropZoomVal = document.getElementById("crop-zoom-val");
 
+function injectEnhancementStyles() {
+  if (document.getElementById("photobooth-enhancement-styles")) return;
+  const style = document.createElement("style");
+  style.id = "photobooth-enhancement-styles";
+  style.textContent = `
+    .strip-shot-counter {
+      position: absolute;
+      top: 15px;
+      right: 15px;
+      z-index: 22;
+      pointer-events: none;
+      font-family: 'JetBrains Mono', 'Inter', monospace;
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      color: #ffffff;
+      background: rgba(18, 18, 20, 0.72);
+      backdrop-filter: blur(4px);
+      padding: 3px 8px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+    }
+    .trio-middle-warning {
+      margin-top: 10px;
+      padding: 9px 11px;
+      border-radius: 8px;
+      background: #fef2f2;
+      border: 1.5px solid #f87171;
+      color: #991b1b;
+      font-size: 0.76rem;
+      font-weight: 700;
+      line-height: 1.42;
+      text-align: left;
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+function updateShotCounter() {
+  if (!photoStrip) return;
+  let counterEl = document.getElementById("strip-shot-counter");
+  if (!counterEl) {
+    counterEl = document.createElement("div");
+    counterEl.id = "strip-shot-counter";
+    counterEl.className = "strip-shot-counter";
+    photoStrip.appendChild(counterEl);
+  }
+
+  const totalCols = (BOOTH_MODES[boothMode] && BOOTH_MODES[boothMode].cols) || 2;
+  const totalSlots = totalCols * 4;
+  let takenCount = 0;
+
+  for (let c = 0; c < totalCols; c++) {
+    for (let r = 0; r < 4; r++) {
+      if (photosByCol[c] && photosByCol[c][r]) {
+        takenCount++;
+      }
+    }
+  }
+
+  counterEl.textContent = `${takenCount}/${totalSlots}`;
+}
+
+function updateTrioShareWarning(show) {
+  if (!shareBox) return;
+  let warningEl = document.getElementById("trio-middle-warning");
+  if (!warningEl) {
+    warningEl = document.createElement("div");
+    warningEl.id = "trio-middle-warning";
+    warningEl.className = "trio-middle-warning";
+    warningEl.textContent =
+      "⚠️ WARNING: Do not send or open this share link in the same app or PM where the first link was opened (e.g., Messenger to Messenger). Send or open it in a different app (such as IG, FB, SMS, or Chrome/Safari) so the session won't restart!";
+    shareBox.appendChild(warningEl);
+  }
+  warningEl.classList.toggle("hidden", !show);
+}
+
 function isLightColor(hex) {
   if (!hex || typeof hex !== "string") return false;
   let clean = hex.trim().replace("#", "");
@@ -553,6 +631,7 @@ function buildStripGrid(targetMode) {
 
   photoStrip.insertBefore(fragment, stickerLayer);
   setupDuoFrameLayout();
+  updateShotCounter();
 }
 
 async function applyBoothMode(targetMode, skipPreview = false) {
@@ -583,6 +662,7 @@ async function applyBoothMode(targetMode, skipPreview = false) {
 
   expiryBanner.classList.add("hidden");
   shareBox.classList.add("hidden");
+  updateTrioShareWarning(false);
   finishBox.classList.add("hidden");
   printerSlot.classList.add("hidden");
   photoStrip.classList.remove("printing-anim");
@@ -614,6 +694,8 @@ window.addEventListener("hashchange", () => {
 });
 
 window.addEventListener("DOMContentLoaded", async () => {
+  injectEnhancementStyles();
+
   const now = new Date();
   formattedTodayDate = now.toLocaleDateString("en-US", {
     month: "short",
@@ -792,6 +874,7 @@ async function checkSharedSessionFromURL() {
         if (src) renderPhotoInSlot(c, r, src);
       });
     }
+    updateShotCounter();
 
     const nextCol = getNextIncompleteColumn();
     if (nextCol === -1) {
@@ -813,7 +896,7 @@ async function checkSharedSessionFromURL() {
     if (boothMode === "trio" && nextCol === 1) {
       mainHeading.innerHTML = "1 OF 3<br/>IS READY";
       subDescription.textContent =
-        "The left column is ready! Strike your 4 poses in the middle column, then pass the link or take the right side.";
+        "The left column is ready! Strike your 4 poses in the middle column. Note: Afterward, do not send the next share link in the same app or PM.";
       btnStart.textContent = "Take Middle Poses";
     } else if (boothMode === "trio" && nextCol === 2) {
       mainHeading.innerHTML = "2 OF 3<br/>ARE READY";
@@ -930,6 +1013,7 @@ btnCancel.addEventListener("click", async () => {
       if (slot) slot.innerHTML = "";
       photosByCol[colBeingShot][r] = null;
     }
+    updateShotCounter();
 
     const totalCols = BOOTH_MODES[boothMode].cols;
     if (colBeingShot === 0) {
@@ -975,6 +1059,7 @@ btnRetake.addEventListener("click", async () => {
   if (isCapturing) return;
   const colToRetake = lastCapturedCol;
   shareBox.classList.add("hidden");
+  updateTrioShareWarning(false);
   finishBox.classList.add("hidden");
   printerSlot.classList.add("hidden");
   photoStrip.classList.remove("printing-anim");
@@ -984,6 +1069,7 @@ btnRetake.addEventListener("click", async () => {
     if (slot) slot.innerHTML = "";
     photosByCol[colToRetake][r] = null;
   }
+  updateShotCounter();
 
   await startSequence(colToRetake);
 });
@@ -1001,6 +1087,7 @@ btnRetakeRight.addEventListener("click", async () => {
     if (slot) slot.innerHTML = "";
     photosByCol[colToRetake][r] = null;
   }
+  updateShotCounter();
 
   await startSequence(colToRetake);
 });
@@ -1022,6 +1109,11 @@ async function startSequence(targetCol) {
   btnTakeRight.classList.add("hidden");
   btnRetake.classList.add("hidden");
   btnCancel.classList.remove("hidden");
+
+  if (boothMode === "trio" && targetCol === 1) {
+    subDescription.textContent =
+      "Taking Middle poses! Reminder: Do not send the next share link in the same app or PM so the session won't restart.";
+  }
 
   scrollStripIntoMobileView();
 
@@ -1053,6 +1145,7 @@ async function startSequence(targetCol) {
 
     photosByCol[targetCol][r] = dataUrl;
     renderPhotoInSlot(targetCol, r, dataUrl);
+    updateShotCounter();
   }
 
   if (captureToken !== myToken) return;
@@ -1076,14 +1169,17 @@ async function startSequence(targetCol) {
       mainHeading.innerHTML = "1 OF 3<br/>IS READY";
       subDescription.textContent =
         "Sitting together? Click Take Middle Now. Apart? Copy and send the 24-hour link below to your trio.";
+      updateTrioShareWarning(false);
     } else if (boothMode === "trio" && nextCol === 2) {
       mainHeading.innerHTML = "2 OF 3<br/>ARE READY";
       subDescription.textContent =
-        "One column left! Click Take Right Now if together, or send the updated 24-hour link to your 3rd friend.";
+        "One column left! Click Take Right Now if together, or send the link below using a DIFFERENT app/PM.";
+      updateTrioShareWarning(true);
     } else {
       mainHeading.innerHTML = "YOUR HALF<br/>IS READY";
       subDescription.textContent =
         "Sitting together? Click Take Right Side Now. Apart? Copy and send the 24-hour link below.";
+      updateTrioShareWarning(false);
     }
 
     btnTakeRight.textContent = totalCols === 2 ? "Take Right Side Now" : `Take ${nextLabel} Now`;
@@ -1099,6 +1195,7 @@ async function startSequence(targetCol) {
     stopCamera();
     mode = "completed";
     activeCol = -1;
+    updateTrioShareWarning(false);
 
     if (boothMode === "solo") {
       mainHeading.innerHTML = "YOUR STRIP<br/>IS READY!";
@@ -1450,6 +1547,9 @@ function generateShareableLink() {
   window.history.replaceState(null, "", `?s=${shareSessionId}`);
   shareBox.classList.remove("hidden");
 
+  const nextCol = getNextIncompleteColumn();
+  updateTrioShareWarning(boothMode === "trio" && nextCol === 2);
+
   shareDirtyPayload = payload;
   clearTimeout(shareUploadTimer);
   shareUploadTimer = setTimeout(flushShareUpload, 600);
@@ -1470,6 +1570,8 @@ btnCopy.addEventListener("click", async () => {
     await navigator.clipboard.writeText(shareUrlInput.value);
     copyFeedback.textContent = usedFallback
       ? `Copied a LONG link because the server did not save your photos (${shareLastError || "no response"}).`
+      : boothMode === "trio" && getNextIncompleteColumn() === 2
+      ? "Copied! Send this in a DIFFERENT app or PM (not the same app) for your 3rd friend."
       : "Copied! Send this link to your friend or partner.";
   } catch {
     shareUrlInput.select();
@@ -1853,11 +1955,11 @@ function setupFeedbackListeners() {
 
       msgInput.value = "";
       statusMsg.style.color = "#16a34a";
-      statusMsg.textContent = "Feedback sent! Salamat!";
+      statusMsg.textContent = "Feedback sent! Thank you!";
       renderFeedbackBoard();
     } catch {
       statusMsg.style.color = "#ef4444";
-      statusMsg.textContent = "Hindi na-send. Check your internet connection.";
+      statusMsg.textContent = "Failed to send. Check your internet connection.";
     } finally {
       submitBtn.disabled = false;
       submitBtn.textContent = "Post Comment";
