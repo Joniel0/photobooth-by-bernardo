@@ -601,6 +601,18 @@ async function applyBoothMode(targetMode, skipPreview = false) {
   }
 }
 
+window.addEventListener("pageshow", (e) => {
+  if (e.persisted) {
+    window.location.reload();
+  }
+});
+
+window.addEventListener("hashchange", () => {
+  if (!isCapturing) {
+    window.location.reload();
+  }
+});
+
 window.addEventListener("DOMContentLoaded", async () => {
   const now = new Date();
   formattedTodayDate = now.toLocaleDateString("en-US", {
@@ -668,13 +680,27 @@ function unlockTextStepTwo(shape) {
 }
 
 async function checkSharedSessionFromURL() {
+  const params = new URLSearchParams(window.location.search);
+  const queryId = params.get("s");
   const hash = window.location.hash;
   let data = null;
 
   try {
-    if (hash.startsWith("#s=")) {
+    if (queryId) {
+      const res = await fetch(`${SHARE_API}?id=${encodeURIComponent(queryId.trim())}`, {
+        cache: "no-store",
+      });
+      if (res.status === 404 || res.status === 410) {
+        expiredScreen.classList.remove("hidden");
+        return true;
+      }
+      if (!res.ok) throw new Error("Server error " + res.status);
+      data = (await res.json()).data;
+    } else if (hash.startsWith("#s=")) {
       const id = hash.slice(3).trim();
-      const res = await fetch(`${SHARE_API}?id=${encodeURIComponent(id)}`);
+      const res = await fetch(`${SHARE_API}?id=${encodeURIComponent(id)}`, {
+        cache: "no-store",
+      });
       if (res.status === 404 || res.status === 410) {
         expiredScreen.classList.remove("hidden");
         return true;
@@ -930,7 +956,13 @@ btnCancel.addEventListener("click", async () => {
     return;
   }
 
-  if (isSharedGuest || window.location.hash.startsWith("#session=") || window.location.hash.startsWith("#s=")) {
+  const hasQuerySession = new URLSearchParams(window.location.search).has("s");
+  if (
+    isSharedGuest ||
+    hasQuerySession ||
+    window.location.hash.startsWith("#session=") ||
+    window.location.hash.startsWith("#s=")
+  ) {
     resetToFreshSession();
     return;
   }
@@ -1399,7 +1431,7 @@ async function buildLongFallbackLink(payload) {
     columns: shrunkColumns,
     photos: shrunkColumns[0],
   };
-  const baseUrl = window.location.href.split("#")[0];
+  const baseUrl = `${window.location.origin}${window.location.pathname}`;
   return `${baseUrl}#session=${encodeURIComponent(encodePayload(small))}`;
 }
 
@@ -1412,8 +1444,10 @@ function generateShareableLink() {
     shareEditToken = randomId(24);
   }
 
-  const baseUrl = window.location.href.split("#")[0];
-  shareUrlInput.value = `${baseUrl}#s=${shareSessionId}`;
+  const baseUrl = `${window.location.origin}${window.location.pathname}`;
+  const shareUrl = `${baseUrl}?s=${shareSessionId}`;
+  shareUrlInput.value = shareUrl;
+  window.history.replaceState(null, "", `?s=${shareSessionId}`);
   shareBox.classList.remove("hidden");
 
   shareDirtyPayload = payload;
@@ -2352,8 +2386,7 @@ function addTextStickerToStrip(
 }
 
 function resetToFreshSession() {
-  window.history.replaceState(null, "", window.location.pathname);
-  window.location.reload();
+  window.location.href = `${window.location.origin}${window.location.pathname}`;
 }
 
 function drawImageCover(ctx, img, x, y, w, h) {
