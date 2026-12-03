@@ -426,7 +426,8 @@ body.custom-backdrop-active {
   padding: 16px 16px 36px 16px;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 9px;
+  row-gap: 9px;
+  column-gap: 2px;
   box-shadow:
     0 24px 60px rgba(0, 0, 0, 0.2),
     0 2px 8px rgba(0, 0, 0, 0.08);
@@ -467,8 +468,12 @@ body.custom-backdrop-active {
   aspect-ratio: 4 / 3.4;
   background: #111113;
   overflow: hidden;
-  border-radius: 3px;
+  border-radius: 2px;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+.slot[data-side="left"] {
+  border-right: 1px solid rgba(255, 255, 255, 0.25);
 }
 
 .slot.active-slot {
@@ -480,6 +485,50 @@ body.custom-backdrop-active {
   height: 100%;
   object-fit: cover;
   display: block;
+}
+
+.pose1-heart-guide {
+  position: absolute;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 46px;
+  height: 46px;
+  pointer-events: none;
+  z-index: 15;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.7));
+  transition: opacity 0.25s ease;
+}
+
+.pose1-heart-guide.hidden {
+  opacity: 0;
+}
+
+.slot-shot-loader {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 5px;
+  background: rgba(255, 255, 255, 0.22);
+  z-index: 20;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.slot-shot-loader-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #ffffff, #ff6b8b);
+  animation: slotShotProgress var(--shot-duration, 2700ms) linear forwards;
+}
+
+@keyframes slotShotProgress {
+  from {
+    width: 0%;
+  }
+  to {
+    width: 100%;
+  }
 }
 
 .camera-prompt-btn {
@@ -1464,7 +1513,6 @@ body.custom-backdrop-active {
   margin-bottom: 22px;
 }
 
-/* Tablet & Mobile Stack Layout */
 @media (max-width: 1080px) {
   .top-chrome-bar {
     position: static;
@@ -1513,7 +1561,6 @@ body.custom-backdrop-active {
   }
 }
 
-/* Phone Screens */
 @media (max-width: 600px) {
   .top-chrome-bar {
     padding: 10px 14px 0 14px;
@@ -1577,7 +1624,6 @@ body.custom-backdrop-active {
     font-size: 12px;
   }
 
-  /* Prevent iOS/Android browser auto-zoom when focusing inputs */
   .share-row input,
   .custom-emoji-row input,
   .feedback-form input,
@@ -1599,7 +1645,6 @@ body.custom-backdrop-active {
   }
 }
 
-/* Narrow Phone Screens */
 @media (max-width: 420px) {
   .feedback-form-row {
     grid-template-columns: 1fr;

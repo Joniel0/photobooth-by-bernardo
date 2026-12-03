@@ -393,6 +393,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   renderEmojiTray("all");
   renderFeedbackBoard();
   lockTextStepTwo();
+  setupDuoFrameLayout();
 
   const isExpired = await checkSharedSessionFromURL();
   setupCustomizationListeners();
@@ -437,7 +438,6 @@ async function checkSharedSessionFromURL() {
 
   try {
     if (hash.startsWith("#s=")) {
-      // NEW short link: only an ID is in the URL, data is fetched from the server
       const id = hash.slice(3).trim();
       const res = await fetch(`${SHARE_API}?id=${encodeURIComponent(id)}`);
       if (res.status === 404 || res.status === 410) {
@@ -447,7 +447,6 @@ async function checkSharedSessionFromURL() {
       if (!res.ok) throw new Error("Server error " + res.status);
       data = (await res.json()).data;
     } else if (hash.startsWith("#session=")) {
-      // OLD long link (kept so previously shared links still work)
       const encoded = decodeURIComponent(hash.replace("#session=", ""));
       data = decodePayload(encoded);
     } else {
@@ -716,11 +715,13 @@ async function startSequence(targetSide) {
     slot.innerHTML = "";
     slot.appendChild(cameraContainer);
     cameraContainer.classList.remove("hidden");
-    liveBadge.classList.add("hidden");
+    liveBadge.classList.remove("hidden");
     timerOverlay.classList.remove("hidden");
     applyLiveVideoFilter();
 
+    startBoxShotLoader(slot, 2700);
     const completed = await runCountdown(3, myToken);
+    stopBoxShotLoader(slot);
     if (!completed || captureToken !== myToken) return;
 
     playShutterSound();
@@ -961,9 +962,6 @@ function stopCamera() {
   }
 }
 
-// ---------- SHORT SHARE LINK ----------
-// The photos are saved on the server (Netlify Function + Blobs) and the link
-// only carries a tiny ID, e.g. https://photobooth-by-bernardo.netlify.app/#s=k7Qm2xPa
 const SHARE_API = "/.netlify/functions/session";
 let shareSessionId = null;
 let shareEditToken = null;
@@ -1065,8 +1063,6 @@ function shrinkPhoto(dataUrl, width = 200, quality = 0.5) {
   });
 }
 
-// Only used when the server is unreachable (e.g. VS Code Live Server on 127.0.0.1:5500).
-// Photos are shrunk so the long link is as small as possible.
 async function buildLongFallbackLink(payload) {
   const small = { ...payload, photos: await Promise.all(payload.photos.map((p) => shrinkPhoto(p))) };
   const baseUrl = window.location.href.split("#")[0];
@@ -1086,7 +1082,6 @@ function generateShareableLink() {
   shareUrlInput.value = `${baseUrl}#s=${shareSessionId}`;
   shareBox.classList.remove("hidden");
 
-  // Debounced upload so dragging stickers doesn't spam the server
   shareDirtyPayload = payload;
   clearTimeout(shareUploadTimer);
   shareUploadTimer = setTimeout(flushShareUpload, 600);
@@ -1099,7 +1094,6 @@ btnCopy.addEventListener("click", async () => {
     copyFeedback.textContent = "Saving your photos...";
     const ok = await flushShareUpload();
     if (!ok) {
-      // Server not reachable (e.g. running locally) -> old long link still works
       shareUrlInput.value = await buildLongFallbackLink(shareLastPayload);
       usedFallback = true;
     }
@@ -2102,4 +2096,68 @@ async function downloadFinalPhotoStrip() {
   link.download = `DuoBooth - ${dd}${mm}${yyyy}.png`;
   link.href = canvas.toDataURL("image/png");
   link.click();
+}
+
+function setupDuoFrameLayout() {
+  const slots = document.querySelectorAll(".slot");
+  if (slots.length < 2) return;
+
+  const grid = slots[0].parentElement;
+  grid.style.position = "relative";
+  grid.style.columnGap = "2px";
+
+  let heartGuide = grid.querySelector(".pose1-heart-guide");
+  if (!heartGuide) {
+    heartGuide = document.createElement("div");
+    heartGuide.className = "pose1-heart-guide";
+    heartGuide.innerHTML = `<svg viewBox="0 0 64 58" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M32 53.5C32 53.5 6 37.2 6 18.5C6 10.5 12.2 4.5 19.8 4.5C24.8 4.5 29.3 7.1 32 11.1C34.7 7.1 39.2 4.5 44.2 4.5C51.8 4.5 58 10.5 58 18.5C58 37.2 32 53.5 32 53.5Z" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="4.5 4.5"/></svg>`;
+    grid.appendChild(heartGuide);
+  }
+
+  const updateHeartPositionAndVisibility = () => {
+    const topCenter = slots[0].offsetTop + slots[0].offsetHeight / 2;
+    heartGuide.style.top = `${topCenter}px`;
+
+    const leftFirstDone = Boolean(slots[0].querySelector("img"));
+    const rightFirstDone = Boolean(slots[1].querySelector("img"));
+    const isCapturingOtherRow = Array.from(slots)
+      .slice(2)
+      .some((s) => s.querySelector("video") || s.classList.contains("active-slot"));
+
+    if ((leftFirstDone && rightFirstDone) || isCapturingOtherRow) {
+      heartGuide.classList.add("hidden");
+    } else {
+      heartGuide.classList.remove("hidden");
+    }
+  };
+
+  updateHeartPositionAndVisibility();
+  window.addEventListener("resize", updateHeartPositionAndVisibility);
+
+  const observer = new MutationObserver((mutations) => {
+    if (mutations.every((m) => heartGuide.contains(m.target))) return;
+    updateHeartPositionAndVisibility();
+  });
+  observer.observe(grid, { childList: true, subtree: true });
+}
+
+function startBoxShotLoader(slotEl, durationMs = 2700) {
+  if (!slotEl) return;
+  stopBoxShotLoader(slotEl);
+
+  const loader = document.createElement("div");
+  loader.className = "slot-shot-loader";
+
+  const fill = document.createElement("div");
+  fill.className = "slot-shot-loader-fill";
+  fill.style.setProperty("--shot-duration", `${durationMs}ms`);
+
+  loader.appendChild(fill);
+  slotEl.appendChild(loader);
+}
+
+function stopBoxShotLoader(slotEl) {
+  if (!slotEl) return;
+  const existing = slotEl.querySelector(".slot-shot-loader");
+  if (existing) existing.remove();
 }
