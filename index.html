@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>PhotoBooth by Bernardo • Solo, Duo & Trio Studio</title>
 
-  <meta name="description" content="PhotoBooth by Bernardo — Free online Solo, Duo, and Trio 4-pose photobooth studio with real-time film filters, custom text stickers, 220+ emojis, and 24-hour shareable links." />
+  <meta name="description" content="PhotoBooth by Bernardo — Free online Solo, Duo, and Trio 4-pose photobooth studio with real-time film filters, patterned borders, custom text stickers, 220+ emojis, and 24-hour shareable links." />
   <meta name="keywords" content="Photobooth by Bernardo, PhotoBooth by Bernardo, Solo Booth, Duo Booth, Trio Booth, online photobooth, 4 pose photobooth" />
   <meta name="author" content="Joniel Bernardo" />
   <meta name="robots" content="index, follow" />
@@ -15,7 +15,7 @@
   <meta property="og:type" content="website" />
   <meta property="og:site_name" content="PhotoBooth by Bernardo" />
   <meta property="og:title" content="PhotoBooth by Bernardo • Solo, Duo & Trio Online Booth" />
-  <meta property="og:description" content="Take 4 poses solo, as a duo, or as a trio! Customize with film filters, frames, text stickers, emojis, and 24-hour shareable links." />
+  <meta property="og:description" content="Take 4 poses solo, as a duo, or as a trio! Customize with film filters, patterned frames, text stickers, emojis, and 24-hour shareable links." />
   <meta property="og:url" content="https://photobooth-by-bernardo.netlify.app/" />
 
   <meta name="twitter:card" content="summary" />
@@ -62,16 +62,16 @@
           <span>Switch between a classic 1-column Solo strip, 2-column Duo strip, or 3-column Trio strip, and share a 24-hour link so friends can complete their columns.</span>
         </div>
         <div class="about-item">
-          <strong>🎨 True Color & Film Presets</strong>
-          <span>Natural skin-tone accuracy paired with 90s Film, Kodak Gold, Fuji 400H, Dreamy Glow, and manual tone sliders.</span>
+          <strong>🎨 Patterned Borders & Custom Footer</strong>
+          <span>Decorate strips with gingham, polka dots, 35mm film sprockets, hearts, stars, or custom gallery images, plus personalized colored footer captions.</span>
         </div>
         <div class="about-item">
           <strong>✨ Styled Text, Resize/Rotate & 220+ Emojis</strong>
-          <span>Choose a bubble or frame design, customize fonts, freely drag, resize, and rotate stickers, and decorate with over 220 emojis.</span>
+          <span>Choose a bubble or frame design, customize fonts and text colors, freely drag, resize, and rotate stickers, and decorate with over 220 emojis.</span>
         </div>
         <div class="about-item">
           <strong>🖨️ Instant High-Res Print</strong>
-          <span>Realistic DSLR shutter audio, thermal print animation, and automatic date-stamped PNG export.</span>
+          <span>Realistic DSLR shutter audio, thermal print animation, and automatic high-resolution PNG export.</span>
         </div>
       </div>
 
@@ -316,10 +316,10 @@
       </div>
 
       <div class="control-card">
-        <h3>2. Frame & Studio Background</h3>
+        <h3>2. Frame, Borders & Footer</h3>
 
         <div class="bg-header-row">
-          <label class="sub-label">Photo Strip Frame</label>
+          <label class="sub-label">Solid Frame Colors</label>
           <div class="upload-actions">
             <label class="upload-pill" title="Choose image from gallery">
               <span>+ Gallery Image</span>
@@ -335,9 +335,40 @@
           <button class="swatch" data-bg="#d6eaf8" style="background:#d6eaf8" title="Baby Blue"></button>
           <button class="swatch" data-bg="#fdf6e3" style="background:#fdf6e3" title="Warm Cream"></button>
           <button class="swatch" data-bg="#e8daef" style="background:#e8daef" title="Soft Lavender"></button>
-          <button class="swatch checkered-swatch" data-bg="checkered" title="Checkered"></button>
           <label class="color-wheel-btn" title="Custom Frame Color">
             <input type="color" id="strip-color-picker" value="#ffffff" />
+            <span>+</span>
+          </label>
+        </div>
+
+        <label class="sub-label" style="margin-top: 10px;">Patterned Borders</label>
+        <div class="swatch-row" id="strip-pattern-options">
+          <button class="swatch pattern-swatch checkered-swatch" data-pattern="checkered" title="Checkered"></button>
+          <button class="swatch pattern-swatch gingham-swatch" data-pattern="gingham" title="Pink Gingham"></button>
+          <button class="swatch pattern-swatch polka-swatch" data-pattern="polka" title="Polka Dots"></button>
+          <button class="swatch pattern-swatch stripes-swatch" data-pattern="stripes" title="Candy Stripes"></button>
+          <button class="swatch pattern-swatch grid-swatch" data-pattern="grid" title="Notebook Grid"></button>
+          <button class="swatch pattern-swatch hearts-swatch" data-pattern="hearts" title="Mini Hearts"></button>
+          <button class="swatch pattern-swatch stars-swatch" data-pattern="stars" title="Sparkle Stars"></button>
+          <button class="swatch pattern-swatch film-swatch" data-pattern="film" title="35mm Film Roll"></button>
+        </div>
+
+        <div class="bg-header-row" style="margin-top: 12px;">
+          <label class="sub-label" for="footer-text-input">Strip Footer Text & Color</label>
+          <button id="btn-reset-footer" class="mini-reset-btn">Reset</button>
+        </div>
+        <div class="custom-emoji-row">
+          <input type="text" id="footer-text-input" maxlength="34" placeholder="DUO BOOTH • DEC 03, 2026" />
+        </div>
+        <div class="swatch-row" id="footer-color-options" style="margin-top: 7px;">
+          <button type="button" class="swatch active" data-footercolor="#3f3f46" style="background:#3f3f46" title="Charcoal"></button>
+          <button type="button" class="swatch" data-footercolor="#121214" style="background:#121214" title="Jet Black"></button>
+          <button type="button" class="swatch" data-footercolor="#e11d48" style="background:#e11d48" title="Rose Red"></button>
+          <button type="button" class="swatch" data-footercolor="#2563eb" style="background:#2563eb" title="Royal Blue"></button>
+          <button type="button" class="swatch" data-footercolor="#7c3aed" style="background:#7c3aed" title="Violet"></button>
+          <button type="button" class="swatch" data-footercolor="#059669" style="background:#059669" title="Emerald"></button>
+          <label class="color-wheel-btn" title="Custom Footer Text Color">
+            <input type="color" id="footer-color-picker" value="#3f3f46" />
             <span>+</span>
           </label>
         </div>
@@ -381,7 +412,7 @@
         </div>
 
         <div id="text-step-two-box" class="text-step-two locked-step">
-          <label class="sub-label">Step 2: Font Style & Text</label>
+          <label class="sub-label">Step 2: Font Style, Color & Text</label>
           <div class="font-grid" id="font-options" style="margin-bottom: 8px;">
             <button class="font-chip active" data-font="'Inter', sans-serif" style="font-family: 'Inter', sans-serif;" disabled>Modern</button>
             <button class="font-chip" data-font="'Playfair Display', serif" style="font-family: 'Playfair Display', serif;" disabled>Classic</button>
@@ -389,6 +420,20 @@
             <button class="font-chip" data-font="'Space Mono', monospace" style="font-family: 'Space Mono', monospace;" disabled>Mono</button>
             <button class="font-chip" data-font="'Syne', sans-serif" style="font-family: 'Syne', sans-serif;" disabled>Editorial</button>
             <button class="font-chip" data-font="'Fredoka', sans-serif" style="font-family: 'Fredoka', sans-serif;" disabled>Rounded</button>
+          </div>
+
+          <div class="swatch-row" id="text-color-options" style="margin-bottom: 8px;">
+            <button type="button" class="swatch active" data-textcolor="#121214" style="background:#121214" title="Ink Black" disabled></button>
+            <button type="button" class="swatch" data-textcolor="#ffffff" style="background:#ffffff" title="Pure White" disabled></button>
+            <button type="button" class="swatch" data-textcolor="#e11d48" style="background:#e11d48" title="Cherry Red" disabled></button>
+            <button type="button" class="swatch" data-textcolor="#db2777" style="background:#db2777" title="Hot Pink" disabled></button>
+            <button type="button" class="swatch" data-textcolor="#2563eb" style="background:#2563eb" title="Cobalt Blue" disabled></button>
+            <button type="button" class="swatch" data-textcolor="#7c3aed" style="background:#7c3aed" title="Purple" disabled></button>
+            <button type="button" class="swatch" data-textcolor="#d97706" style="background:#d97706" title="Amber Gold" disabled></button>
+            <label class="color-wheel-btn" title="Custom Text Sticker Color">
+              <input type="color" id="text-color-picker" value="#121214" disabled />
+              <span>+</span>
+            </label>
           </div>
 
           <div class="custom-emoji-row">

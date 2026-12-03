@@ -2,6 +2,17 @@ const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 const FEEDBACK_STORAGE_KEY = "photobooth_bernardo_feedbacks_v1";
 const FORMSPREE_ENDPOINT = "https://formspree.io/f/xyewrban";
 
+const PATTERN_CLASSES = [
+  "pattern-checkered",
+  "pattern-gingham",
+  "pattern-polka",
+  "pattern-stripes",
+  "pattern-grid",
+  "pattern-hearts",
+  "pattern-stars",
+  "pattern-film",
+];
+
 const BOOTH_MODES = {
   solo: {
     cols: 1,
@@ -261,7 +272,7 @@ const EMOJI_LIBRARY = [
   { char: "🚗", cat: "fun" },
   { char: "🛵", cat: "fun" },
   { char: "🏝️", cat: "fun" },
-  { char: "🎡", cat: "fun" }
+  { char: "🎡", cat: "fun" },
 ];
 
 const COLOR_MODES = {
@@ -327,14 +338,17 @@ let adjContrast = 100;
 let adjSaturation = 100;
 
 let stripBg = "#ffffff";
-let isCheckered = false;
+let stripPattern = null;
 let stripBgImageObj = null;
 
 let pageBg = "#f4f1ea";
 let activeStickerFont = "'Inter', sans-serif";
+let activeStickerColor = "#121214";
 let activeTextShape = null;
 let selectedSticker = null;
 let formattedTodayDate = "DEC 03, 2026";
+let customFooterText = "";
+let footerColor = "#3f3f46";
 let fixedFooterLabel = "DUO BOOTH • DEC 03, 2026";
 
 let photosByCol = [
@@ -392,16 +406,68 @@ const filterFxOverlay = document.getElementById("filter-fx-overlay");
 const liveBadge = document.getElementById("live-badge");
 const timerOverlay = document.getElementById("timer-overlay");
 const flashOverlay = document.getElementById("flash-overlay");
+const stripFooter = document.getElementById("strip-footer");
 const stripFixedLabel = document.getElementById("strip-fixed-label");
+const footerTextInput = document.getElementById("footer-text-input");
+const footerColorPicker = document.getElementById("footer-color-picker");
 
 const textStickerInput = document.getElementById("text-sticker-input");
 const btnAddTextSticker = document.getElementById("btn-add-text-sticker");
 const textStepTwoBox = document.getElementById("text-step-two-box");
+const textColorPicker = document.getElementById("text-color-picker");
 
 const cropModal = document.getElementById("crop-modal");
 const cropCanvas = document.getElementById("crop-canvas");
 const cropZoomSlider = document.getElementById("crop-zoom");
 const cropZoomVal = document.getElementById("crop-zoom-val");
+
+function isLightColor(hex) {
+  if (!hex || typeof hex !== "string") return false;
+  let clean = hex.trim().replace("#", "");
+  if (clean.length === 3) {
+    clean = clean
+      .split("")
+      .map((ch) => ch + ch)
+      .join("");
+  }
+  if (clean.length !== 6) return false;
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return false;
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.72;
+}
+
+function setFooterColor(color) {
+  footerColor = color || "#3f3f46";
+  if (stripFooter) {
+    stripFooter.style.setProperty("--footer-color", footerColor);
+    stripFooter.classList.toggle("dark-footer-pill", isLightColor(footerColor));
+  }
+  if (footerColorPicker && /^#[0-9a-fA-F]{6}$/.test(footerColor)) {
+    footerColorPicker.value = footerColor;
+  }
+}
+
+function syncFooterColorSwatchHighlight(color) {
+  document.querySelectorAll("#footer-color-options .swatch").forEach((s) => {
+    s.classList.toggle("active", Boolean(color && s.dataset.footercolor.toLowerCase() === color.toLowerCase()));
+  });
+}
+
+function syncTextColorSwatchHighlight(color) {
+  document.querySelectorAll("#text-color-options .swatch").forEach((s) => {
+    s.classList.toggle("active", Boolean(color && s.dataset.textcolor.toLowerCase() === color.toLowerCase()));
+  });
+}
+
+function applyColorToTextSticker(el, color) {
+  const safeColor = color || "#121214";
+  el.dataset.color = safeColor;
+  el.style.setProperty("--sticker-color", safeColor);
+  el.classList.toggle("light-plain-text", isLightColor(safeColor));
+}
 
 function encodePayload(obj) {
   const json = JSON.stringify(obj);
@@ -417,6 +483,20 @@ function decodePayload(base64) {
   for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
   const json = new TextDecoder().decode(bytes);
   return JSON.parse(json);
+}
+
+function getDefaultFooterLabel() {
+  const cfg = BOOTH_MODES[boothMode] || BOOTH_MODES.duo;
+  return `${cfg.footerPrefix} • ${formattedTodayDate}`;
+}
+
+function updateStripFooterDisplay() {
+  const fallback = getDefaultFooterLabel();
+  fixedFooterLabel = customFooterText.trim() || fallback;
+  stripFixedLabel.textContent = fixedFooterLabel;
+  if (footerTextInput) {
+    footerTextInput.placeholder = fallback;
+  }
 }
 
 function getColumnLabel(col, totalCols) {
@@ -499,8 +579,7 @@ async function applyBoothMode(targetMode, skipPreview = false) {
   brandModeTitle.textContent = cfg.brandTitle;
   mainHeading.innerHTML = cfg.heroTitle;
   subDescription.textContent = cfg.subtitle;
-  fixedFooterLabel = `${cfg.footerPrefix} • ${formattedTodayDate}`;
-  stripFixedLabel.textContent = fixedFooterLabel;
+  updateStripFooterDisplay();
 
   expiryBanner.classList.add("hidden");
   shareBox.classList.add("hidden");
@@ -533,6 +612,7 @@ window.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("emoji-count").textContent = EMOJI_LIBRARY.length;
   renderEmojiTray("all");
   renderFeedbackBoard();
+  setFooterColor(footerColor);
   lockTextStepTwo();
 
   document.querySelectorAll("#booth-mode-switcher .mode-tab").forEach((tab) => {
@@ -571,6 +651,8 @@ function lockTextStepTwo() {
   textStickerInput.placeholder = "Select a design above first...";
   btnAddTextSticker.disabled = true;
   document.querySelectorAll("#font-options .font-chip").forEach((c) => (c.disabled = true));
+  document.querySelectorAll("#text-color-options .swatch").forEach((s) => (s.disabled = true));
+  if (textColorPicker) textColorPicker.disabled = true;
 }
 
 function unlockTextStepTwo(shape) {
@@ -580,6 +662,8 @@ function unlockTextStepTwo(shape) {
   textStickerInput.placeholder = "Type text sticker...";
   btnAddTextSticker.disabled = false;
   document.querySelectorAll("#font-options .font-chip").forEach((c) => (c.disabled = false));
+  document.querySelectorAll("#text-color-options .swatch").forEach((s) => (s.disabled = false));
+  if (textColorPicker) textColorPicker.disabled = false;
   textStickerInput.focus();
 }
 
@@ -630,14 +714,30 @@ async function checkSharedSessionFromURL() {
       ];
     }
 
-    if (data.isCheckered) {
-      setStripBackground("checkered");
+    if (data.stripPattern) {
+      setStripPattern(data.stripPattern);
+      syncFrameSwatchHighlight(null, data.stripPattern);
+    } else if (data.isCheckered) {
+      setStripPattern("checkered");
+      syncFrameSwatchHighlight(null, "checkered");
     } else if (data.stripBg) {
       setStripBackground(data.stripBg);
+      syncFrameSwatchHighlight(data.stripBg, null);
     }
 
     if (data.pageBg) {
       setPageBackground(data.pageBg);
+    }
+
+    if (typeof data.footerText === "string" && data.footerText.trim()) {
+      customFooterText = data.footerText;
+      if (footerTextInput) footerTextInput.value = customFooterText;
+      updateStripFooterDisplay();
+    }
+
+    if (data.footerColor) {
+      setFooterColor(data.footerColor);
+      syncFooterColorSwatchHighlight(data.footerColor);
     }
 
     if (data.stickers && Array.isArray(data.stickers)) {
@@ -650,7 +750,8 @@ async function checkSharedSessionFromURL() {
             st.font || "'Inter', sans-serif",
             st.shape || "pill",
             st.scale || 1,
-            st.rot || 0
+            st.rot || 0,
+            st.color || "#121214"
           );
         } else if (st.type === "emoji") {
           addEmojiToStrip(st.emoji, st.x, st.y, st.scale || 1, st.rot || 0);
@@ -1208,6 +1309,7 @@ function buildSharePayload() {
           type: "text",
           text: el.dataset.text || "",
           font: el.dataset.font || activeStickerFont,
+          color: el.dataset.color || "#121214",
           shape: el.dataset.shape || "pill",
           x: parseFloat(el.style.left),
           y: parseFloat(el.style.top),
@@ -1231,12 +1333,15 @@ function buildSharePayload() {
 
   const totalCols = BOOTH_MODES[boothMode].cols;
   return {
-    v: 8,
+    v: 10,
     boothMode,
     createdAt: sessionCreatedAt || Date.now(),
     stripBg,
-    isCheckered,
+    stripPattern,
+    isCheckered: stripPattern === "checkered",
     pageBg,
+    footerText: customFooterText,
+    footerColor,
     columns: photosByCol.slice(0, totalCols),
     photos: photosByCol[0],
     stickers,
@@ -1360,6 +1465,14 @@ function renderEmojiTray(category) {
   });
 }
 
+function syncFrameSwatchHighlight(solidBg, patternName) {
+  document.querySelectorAll("#strip-bg-options .swatch, #strip-pattern-options .swatch").forEach((s) => {
+    s.classList.remove("active");
+    if (solidBg && s.dataset.bg === solidBg) s.classList.add("active");
+    if (patternName && s.dataset.pattern === patternName) s.classList.add("active");
+  });
+}
+
 function setupCustomizationListeners() {
   document.getElementById("btn-open-about").addEventListener("click", () => {
     aboutModal.classList.remove("hidden");
@@ -1440,15 +1553,24 @@ function setupCustomizationListeners() {
 
   document.querySelectorAll("#strip-bg-options .swatch").forEach((swatch) => {
     swatch.addEventListener("click", () => {
-      document.querySelectorAll("#strip-bg-options .swatch").forEach((s) => s.classList.remove("active"));
-      swatch.classList.add("active");
+      syncFrameSwatchHighlight(swatch.dataset.bg, null);
       clearStripCustomImage();
       setStripBackground(swatch.dataset.bg);
       if (sessionCreatedAt) generateShareableLink();
     });
   });
 
+  document.querySelectorAll("#strip-pattern-options .swatch").forEach((swatch) => {
+    swatch.addEventListener("click", () => {
+      syncFrameSwatchHighlight(null, swatch.dataset.pattern);
+      clearStripCustomImage();
+      setStripPattern(swatch.dataset.pattern);
+      if (sessionCreatedAt) generateShareableLink();
+    });
+  });
+
   document.getElementById("strip-color-picker").addEventListener("input", (e) => {
+    syncFrameSwatchHighlight(null, null);
     clearStripCustomImage();
     setStripBackground(e.target.value);
     if (sessionCreatedAt) generateShareableLink();
@@ -1463,7 +1585,47 @@ function setupCustomizationListeners() {
 
   document.getElementById("btn-clear-strip-img").addEventListener("click", () => {
     clearStripCustomImage();
-    setStripBackground(stripBg);
+    if (stripPattern) {
+      setStripPattern(stripPattern);
+      syncFrameSwatchHighlight(null, stripPattern);
+    } else {
+      setStripBackground(stripBg);
+      syncFrameSwatchHighlight(stripBg, null);
+    }
+  });
+
+  if (footerTextInput) {
+    footerTextInput.addEventListener("input", (e) => {
+      customFooterText = e.target.value;
+      updateStripFooterDisplay();
+      if (sessionCreatedAt) generateShareableLink();
+    });
+  }
+
+  document.querySelectorAll("#footer-color-options .swatch").forEach((swatch) => {
+    swatch.addEventListener("click", () => {
+      const chosen = swatch.dataset.footercolor;
+      syncFooterColorSwatchHighlight(chosen);
+      setFooterColor(chosen);
+      if (sessionCreatedAt) generateShareableLink();
+    });
+  });
+
+  if (footerColorPicker) {
+    footerColorPicker.addEventListener("input", (e) => {
+      syncFooterColorSwatchHighlight(null);
+      setFooterColor(e.target.value);
+      if (sessionCreatedAt) generateShareableLink();
+    });
+  }
+
+  document.getElementById("btn-reset-footer").addEventListener("click", () => {
+    customFooterText = "";
+    if (footerTextInput) footerTextInput.value = "";
+    updateStripFooterDisplay();
+    setFooterColor("#3f3f46");
+    syncFooterColorSwatchHighlight("#3f3f46");
+    if (sessionCreatedAt) generateShareableLink();
   });
 
   document.querySelectorAll("#page-bg-options .swatch").forEach((swatch) => {
@@ -1518,13 +1680,51 @@ function setupCustomizationListeners() {
     });
   });
 
+  document.querySelectorAll("#text-color-options .swatch").forEach((swatch) => {
+    swatch.addEventListener("click", () => {
+      if (swatch.disabled) return;
+      activeStickerColor = swatch.dataset.textcolor;
+      syncTextColorSwatchHighlight(activeStickerColor);
+      if (textColorPicker && /^#[0-9a-fA-F]{6}$/.test(activeStickerColor)) {
+        textColorPicker.value = activeStickerColor;
+      }
+
+      if (selectedSticker && selectedSticker.classList.contains("placed-text-sticker")) {
+        applyColorToTextSticker(selectedSticker, activeStickerColor);
+        if (sessionCreatedAt) generateShareableLink();
+      }
+    });
+  });
+
+  if (textColorPicker) {
+    textColorPicker.addEventListener("input", (e) => {
+      if (textColorPicker.disabled) return;
+      activeStickerColor = e.target.value;
+      syncTextColorSwatchHighlight(null);
+
+      if (selectedSticker && selectedSticker.classList.contains("placed-text-sticker")) {
+        applyColorToTextSticker(selectedSticker, activeStickerColor);
+        if (sessionCreatedAt) generateShareableLink();
+      }
+    });
+  }
+
   btnAddTextSticker.addEventListener("click", () => {
     if (!activeTextShape) return;
     const text = textStickerInput.value.trim();
     if (!text) return;
 
     const startX = Math.max(20, Math.round(photoStrip.clientWidth / 2 - 55));
-    addTextStickerToStrip(text, startX, 220, activeStickerFont, activeTextShape, 1, 0);
+    addTextStickerToStrip(
+      text,
+      startX,
+      220,
+      activeStickerFont,
+      activeTextShape,
+      1,
+      0,
+      activeStickerColor
+    );
     textStickerInput.value = "";
     lockTextStepTwo();
     if (sessionCreatedAt) generateShareableLink();
@@ -1890,9 +2090,10 @@ function setupCropModalListeners() {
       const finalImg = new Image();
       finalImg.onload = () => {
         stripBgImageObj = finalImg;
-        isCheckered = false;
-        photoStrip.classList.remove("checkered");
+        stripPattern = null;
+        photoStrip.classList.remove(...PATTERN_CLASSES);
         photoStrip.style.backgroundImage = `url(${croppedDataUrl})`;
+        syncFrameSwatchHighlight(null, null);
         document.getElementById("btn-clear-strip-img").classList.remove("hidden");
       };
       finalImg.src = croppedDataUrl;
@@ -1920,16 +2121,19 @@ function clearPageCustomImage() {
 }
 
 function setStripBackground(bg) {
-  if (bg === "checkered") {
-    isCheckered = true;
-    photoStrip.classList.add("checkered");
-    photoStrip.style.backgroundColor = "#ffffff";
-  } else {
-    isCheckered = false;
-    stripBg = bg;
-    photoStrip.classList.remove("checkered");
-    photoStrip.style.backgroundColor = bg;
-  }
+  stripPattern = null;
+  stripBg = bg;
+  photoStrip.classList.remove(...PATTERN_CLASSES);
+  photoStrip.style.backgroundImage = "";
+  photoStrip.style.backgroundColor = bg;
+}
+
+function setStripPattern(patternName) {
+  stripPattern = patternName;
+  photoStrip.classList.remove(...PATTERN_CLASSES);
+  photoStrip.style.backgroundImage = "";
+  photoStrip.style.backgroundColor = "";
+  photoStrip.classList.add(`pattern-${patternName}`);
 }
 
 function setPageBackground(bg) {
@@ -1951,6 +2155,14 @@ function selectSticker(el) {
   deselectAllStickers();
   el.classList.add("selected-sticker");
   selectedSticker = el;
+
+  if (el.classList.contains("placed-text-sticker") && el.dataset.color) {
+    activeStickerColor = el.dataset.color;
+    syncTextColorSwatchHighlight(activeStickerColor);
+    if (textColorPicker && /^#[0-9a-fA-F]{6}$/.test(activeStickerColor)) {
+      textColorPicker.value = activeStickerColor;
+    }
+  }
 }
 
 function setStickerTransform(el, scale, rot) {
@@ -2109,7 +2321,16 @@ function applyTextShapeToElement(el, shape) {
   }
 }
 
-function addTextStickerToStrip(text, x, y, fontFamily, shape = "pill", scale = 1, rot = 0) {
+function addTextStickerToStrip(
+  text,
+  x,
+  y,
+  fontFamily,
+  shape = "pill",
+  scale = 1,
+  rot = 0,
+  color = "#121214"
+) {
   const el = document.createElement("div");
   el.className = "sticker-item placed-text-sticker";
   el.dataset.text = text;
@@ -2122,6 +2343,7 @@ function addTextStickerToStrip(text, x, y, fontFamily, shape = "pill", scale = 1
   el.appendChild(labelSpan);
 
   applyFontToTextSticker(el, fontFamily);
+  applyColorToTextSticker(el, color);
   applyTextShapeToElement(el, shape);
   setStickerTransform(el, scale, rot);
   attachTransformableStickerControls(el);
@@ -2151,6 +2373,142 @@ function drawImageCover(ctx, img, x, y, w, h) {
   }
 
   ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
+}
+
+function drawPatternOnCanvas(ctx, pattern, stripW, stripH) {
+  if (pattern === "checkered") {
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, stripW, stripH);
+    ctx.fillStyle = "#e4e4e7";
+    const tile = 10;
+    for (let y = 0; y < stripH; y += tile) {
+      for (let x = 0; x < stripW; x += tile) {
+        if ((x / tile + y / tile) % 2 === 0) ctx.fillRect(x, y, tile, tile);
+      }
+    }
+    return;
+  }
+
+  if (pattern === "gingham") {
+    ctx.fillStyle = "#fff5f7";
+    ctx.fillRect(0, 0, stripW, stripH);
+    ctx.fillStyle = "rgba(244, 114, 182, 0.25)";
+    for (let x = 0; x < stripW; x += 20) ctx.fillRect(x, 0, 10, stripH);
+    for (let y = 0; y < stripH; y += 20) ctx.fillRect(0, y, stripW, 10);
+    return;
+  }
+
+  if (pattern === "polka") {
+    ctx.fillStyle = "#fffdf7";
+    ctx.fillRect(0, 0, stripW, stripH);
+    for (let y = 0; y < stripH + 24; y += 24) {
+      for (let x = 0; x < stripW + 24; x += 24) {
+        ctx.fillStyle = "#f59e0b";
+        ctx.beginPath();
+        ctx.arc(x, y, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#fb7185";
+        ctx.beginPath();
+        ctx.arc(x + 12, y + 12, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    return;
+  }
+
+  if (pattern === "stripes") {
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, stripW, stripH);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, stripW, stripH);
+    ctx.clip();
+    ctx.fillStyle = "#dbeafe";
+    const diag = stripW + stripH;
+    for (let i = -stripH; i < diag; i += 16) {
+      ctx.beginPath();
+      ctx.moveTo(i, 0);
+      ctx.lineTo(i + 8, 0);
+      ctx.lineTo(i + 8 - stripH, stripH);
+      ctx.lineTo(i - stripH, stripH);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+    return;
+  }
+
+  if (pattern === "grid") {
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(0, 0, stripW, stripH);
+    ctx.strokeStyle = "rgba(99, 102, 241, 0.22)";
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= stripW; x += 16) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, stripH);
+      ctx.stroke();
+    }
+    for (let y = 0; y <= stripH; y += 16) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(stripW, y);
+      ctx.stroke();
+    }
+    return;
+  }
+
+  if (pattern === "hearts") {
+    ctx.fillStyle = "#fff0f3";
+    ctx.fillRect(0, 0, stripW, stripH);
+    ctx.fillStyle = "rgba(244, 63, 94, 0.45)";
+    const heartPath = new Path2D(
+      "M12 20.5s-6.5-4.3-6.5-8.7A3.8 3.8 0 0 1 9.3 8c1.2 0 2.2.6 2.7 1.5A3.1 3.1 0 0 1 14.7 8a3.8 3.8 0 0 1 3.8 3.8c0 4.4-6.5 8.7-6.5 8.7z"
+    );
+    for (let y = 0; y < stripH; y += 24) {
+      for (let x = 0; x < stripW; x += 24) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.fill(heartPath);
+        ctx.restore();
+      }
+    }
+    return;
+  }
+
+  if (pattern === "stars") {
+    ctx.fillStyle = "#1e1b4b";
+    ctx.fillRect(0, 0, stripW, stripH);
+    const starPath = new Path2D("M13 2l1.8 5.2L20 9l-5.2 1.8L13 16l-1.8-5.2L6 9l5.2-1.8z");
+    for (let y = 0; y < stripH; y += 26) {
+      for (let x = 0; x < stripW; x += 26) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.fillStyle = "rgba(253, 224, 71, 0.88)";
+        ctx.fill(starPath);
+        ctx.fillStyle = "rgba(255, 255, 255, 0.65)";
+        ctx.beginPath();
+        ctx.arc(4, 21, 1.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    return;
+  }
+
+  if (pattern === "film") {
+    ctx.fillStyle = "#18181b";
+    ctx.fillRect(0, 0, stripW, stripH);
+    ctx.fillStyle = "#f4f1ea";
+    for (let y = 8; y < stripH - 6; y += 14) {
+      ctx.beginPath();
+      ctx.roundRect(5, y, 5, 6, 1.2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.roundRect(stripW - 10, y, 5, 6, 1.2);
+      ctx.fill();
+    }
+  }
 }
 
 function drawCloudPathOnCanvas(ctx, x, y, w, h) {
@@ -2187,18 +2545,8 @@ async function downloadFinalPhotoStrip() {
 
   if (stripBgImageObj) {
     drawImageCover(ctx, stripBgImageObj, 0, 0, stripW, stripH);
-  } else if (isCheckered) {
-    ctx.fillStyle = "#ffffff";
-    ctx.fillRect(0, 0, stripW, stripH);
-    ctx.fillStyle = "#e4e4e7";
-    const tile = 10;
-    for (let y = 0; y < stripH; y += tile) {
-      for (let x = 0; x < stripW; x += tile) {
-        if ((x / tile + y / tile) % 2 === 0) {
-          ctx.fillRect(x, y, tile, tile);
-        }
-      }
-    }
+  } else if (stripPattern) {
+    drawPatternOnCanvas(ctx, stripPattern, stripW, stripH);
   } else {
     ctx.fillStyle = stripBg;
     ctx.fillRect(0, 0, stripW, stripH);
@@ -2237,6 +2585,7 @@ async function downloadFinalPhotoStrip() {
 
     if (el.classList.contains("placed-text-sticker")) {
       const fontToUse = el.dataset.font || activeStickerFont;
+      const stickerColor = el.dataset.color || "#121214";
       const shape = el.dataset.shape || "pill";
       const labelText = el.dataset.text || "";
 
@@ -2290,11 +2639,11 @@ async function downloadFinalPhotoStrip() {
 
       if (shape === "plain") {
         ctx.lineWidth = 3.5;
-        ctx.strokeStyle = "#ffffff";
+        ctx.strokeStyle = isLightColor(stickerColor) ? "#121214" : "#ffffff";
         ctx.strokeText(labelText, 0, 1);
       }
 
-      ctx.fillStyle = "#121214";
+      ctx.fillStyle = stickerColor;
       ctx.fillText(labelText, 0, 1);
     } else if (el.classList.contains("placed-emoji")) {
       const emojiChar = el.dataset.emoji || "";
@@ -2307,16 +2656,18 @@ async function downloadFinalPhotoStrip() {
     ctx.restore();
   });
 
-  ctx.fillStyle = "rgba(255, 255, 255, 0.78)";
+  ctx.fillStyle = isLightColor(footerColor)
+    ? "rgba(18, 18, 20, 0.82)"
+    : "rgba(255, 255, 255, 0.85)";
   ctx.beginPath();
   ctx.roundRect(12, stripH - 27, stripW - 24, 18, 4);
   ctx.fill();
 
-  ctx.fillStyle = "#3f3f46";
+  ctx.fillStyle = footerColor;
   ctx.font = "800 10.5px Inter, sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(fixedFooterLabel, stripW / 2, stripH - 18);
+  ctx.fillText(fixedFooterLabel, stripW / 2, stripH - 18, stripW - 34);
 
   const now = new Date();
   const dd = String(now.getDate()).padStart(2, "0");
