@@ -633,7 +633,7 @@ body.custom-backdrop-active {
 }
 
 .slot.active-slot {
-  box-shadow: 0 0 0 2.5px #ef4444;
+  box-shadow: 0 0 0 2.5px #38bdf8;
 }
 
 .slot img {
@@ -757,8 +757,8 @@ body.custom-backdrop-active {
   position: absolute;
   top: 6px;
   left: 6px;
-  background: rgba(239, 68, 68, 0.92);
-  color: #ffffff;
+  background: rgba(56, 189, 248, 0.94);
+  color: #0f172a;
   font-size: 0.56rem;
   font-weight: 800;
   letter-spacing: 0.08em;
