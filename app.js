@@ -2888,3 +2888,6 @@ function stopBoxShotLoader(slotEl) {
   const existing = slotEl.querySelector(".slot-shot-loader");
   if (existing) existing.remove();
 }
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js');
+}
