@@ -3,6 +3,6 @@
       "target": {
         "namespace": "android_app",
         "package_name": "app.netlify.photobooth_by_bernardo.twa",
-        "sha256_cert_fingerprints": ["67:DC:36:6B:F3:E7:59:A5:7A:AB:77:00:CF:F9:42:62:46:F0:44:FA:69:72:DA:49:BE:BF:CC:96:7B:02:78:8C"]
+        "sha256_cert_fingerprints": ["64:88:5A:5C:E6:F7:6C:33:F8:5E:BB:72:41:7D:80:99:AB:E3:67:9D:68:DD:7E:0F:22:47:76:9D:94:02:5D:06"]
       }
     }]
